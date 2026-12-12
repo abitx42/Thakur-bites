@@ -34,8 +34,10 @@ if (!admin.apps.length) {
 }
 const db = admin.firestore();
 
-function getMumbaiNow(): Date {
-  return new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+export function getItemRevenuePaise(item: { subtotalPaise?: number; unitPricePaise?: number; pricePaise?: number; unitPrice?: number; price?: number; quantity?: number }): number {
+  const quantity = Number(item.quantity ?? 1);
+  const unitPrice = Number(item.unitPricePaise ?? item.pricePaise ?? (item.unitPrice !== undefined ? Math.round(item.unitPrice * 100) : Math.round(Number(item.price ?? 0) * 100)));
+  return Number(item.subtotalPaise ?? unitPrice * quantity);
 }
 
 /**
@@ -81,8 +83,7 @@ export function getPeriodTimestamps(period: AnalyticsPeriod): {
  */
 export async function buildSafeBusinessSnapshot(period: AnalyticsPeriod = 'today'): Promise<BusinessContext> {
   const { start, end, label } = getPeriodTimestamps(period);
-  const mumbaiNow = getMumbaiNow();
-  const hoursElapsed = Math.max(0.5, (mumbaiNow.getHours() - 7) + (mumbaiNow.getMinutes() / 60));
+  const hoursElapsed = Math.max(0.5, (end.toMillis() - start.toMillis()) / 3600000);
 
   // 1. Fetch Orders within target period
   const ordersSnap = await db
@@ -111,15 +112,13 @@ export async function buildSafeBusinessSnapshot(period: AnalyticsPeriod = 'today
     const data = doc.data();
     totalOrdersCount++;
 
-    const isPaid = data.paymentStatus === 'paid' || data.paymentStatus === 'captured' || data.paymentStatus === 'settled';
-    const amount = Number(data.totalAmountPaise || (data.totalAmount ? Math.round(data.totalAmount * 100) : 0));
+    const isPaid = ['paid', 'captured', 'settled', 'partially_refunded', 'refunded'].includes(data.paymentStatus);
+    const amount = Number(data.amountPaidPaise ?? data.totalAmountPaise ?? (data.totalAmount ? Math.round(data.totalAmount * 100) : 0));
 
     if (data.status === 'cancelled') {
       cancelledOrdersCount++;
-      if (data.refundedAmountPaise || isPaid) {
-        refundsPaise += Number(data.refundedAmountPaise || amount);
-      }
-    } else if (isPaid) {
+    }
+    if (isPaid) {
       paidOrdersCount++;
       grossRevenuePaise += amount;
       if (data.paymentMethod === 'counter_cash' || data.paymentMethod === 'cash') {
@@ -129,9 +128,7 @@ export async function buildSafeBusinessSnapshot(period: AnalyticsPeriod = 'today
       }
 
       // Check partial or full refunds on completed orders
-      if (data.refundedAmountPaise) {
-        refundsPaise += Number(data.refundedAmountPaise);
-      }
+      refundsPaise += Number(data.amountRefundedPaise ?? data.refundedAmountPaise ?? 0);
 
       // Hourly bucketing (evaluated in Mumbai timezone)
       if (data.createdAt && typeof data.createdAt.toDate === 'function') {
@@ -149,8 +146,7 @@ export async function buildSafeBusinessSnapshot(period: AnalyticsPeriod = 'today
           const key = it.id || it.itemId || it.name;
           const name = it.name || 'Unknown Item';
           const qty = Number(it.quantity || 1);
-          const pricePaise = Number(it.pricePaise || (it.price ? Math.round(it.price * 100) : 0));
-          const lineTotal = pricePaise * qty;
+          const lineTotal = getItemRevenuePaise(it);
 
           if (key) {
             if (!itemSalesAgg[key]) {
@@ -181,7 +177,7 @@ export async function buildSafeBusinessSnapshot(period: AnalyticsPeriod = 'today
     const item = doc.data();
     const itemId = doc.id;
     const sold = itemSalesAgg[itemId]?.unitsSold || itemSalesAgg[item.name]?.unitsSold || 0;
-    const stockOnHand = Number(item.stockOnHand || item.stockCount || 0);
+    const stockOnHand = Number(item.stockOnHand ?? item.stockCount ?? 0);
     const reserved = Number(item.reservedStock || 0);
     const available = Math.max(0, stockOnHand - reserved);
     const burnRatePerHour = Number((sold / hoursElapsed).toFixed(2));
@@ -233,7 +229,7 @@ export async function buildSafeBusinessSnapshot(period: AnalyticsPeriod = 'today
   inventoryAlerts.sort((a, b) => {
     if (a.isStockoutWarning && !b.isStockoutWarning) return -1;
     if (!a.isStockoutWarning && b.isStockoutWarning) return 1;
-    return (a.estimatedHoursRemaining || 999) - (b.estimatedHoursRemaining || 999);
+    return (a.estimatedHoursRemaining ?? 999) - (b.estimatedHoursRemaining ?? 999);
   });
 
   // 3. Compute Top Sellers & Least Ordered Dishes
@@ -292,6 +288,9 @@ export async function buildSafeBusinessSnapshot(period: AnalyticsPeriod = 'today
     topSellers,
     leastOrderedItems,
     inventoryAlerts,
+    currentInventory: catalogItems.filter(item => item.type === 'instant').map(item => ({
+      name: item.name, category: item.category, availableStock: item.available, reservedStock: item.reserved,
+    })),
     hourlyDemand,
     costsAvailable: false,
     costDataNotice: 'Profit/loss cannot currently be calculated because ingredient, procurement, and packaging costs are not recorded in the database.',

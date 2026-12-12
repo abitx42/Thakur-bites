@@ -439,7 +439,7 @@ export function renderAnalyticsView(container) {
                 </h3>
               </div>
               <p style="font-family: var(--font-sans); font-size: 0.85rem; color: #D4D4D8; margin-top: 4px;">
-                Ask natural questions about sales, stockouts, top dishes, or rush trends. Incapable of inventing numbers.
+                Ask questions about sales, stockouts, top dishes, or rush trends. Review the evidence alongside each answer.
               </p>
             </div>
             

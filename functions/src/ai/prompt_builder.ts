@@ -106,6 +106,12 @@ export function buildUserPrompt(context: BusinessContext, question: string): str
       isStockoutWarning: inv.isStockoutWarning,
       suggestedAction: inv.suggestedAction,
     })),
+    currentInventory: (context.currentInventory || []).map((item) => ({
+      name: sanitizeText(item.name, 80),
+      category: sanitizeText(item.category, 40),
+      available: item.availableStock,
+      reserved: item.reservedStock,
+    })),
     hourlyDemand: context.hourlyDemand.slice(0, 14).map((h) => ({
       time: h.hourFormatted,
       orders: h.orderCount,

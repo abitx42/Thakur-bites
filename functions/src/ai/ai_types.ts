@@ -55,6 +55,7 @@ export interface BusinessContext {
   topSellers: TopProductMetric[];
   leastOrderedItems: TopProductMetric[];
   inventoryAlerts: InventoryDepletionAlert[];
+  currentInventory?: Array<{ name: string; category: string; availableStock: number; reservedStock: number }>;
   hourlyDemand: HourlySalesBucket[];
   
   // Data Integrity & Cost Accounting Disclaimers

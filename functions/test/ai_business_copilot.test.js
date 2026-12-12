@@ -16,9 +16,10 @@ const assert = require('node:assert/strict');
 // Import compiled TS modules from lib/
 const { hasCapability, ROLE_CAPABILITY_MATRIX } = require('../lib/authorization_policy');
 const { DEFAULT_ENDPOINT_LIMITS } = require('../lib/rate_limiter');
-const { sanitizeText, sanitizeQuestion, formatPaiseToInr } = require('../lib/ai/prompt_builder');
+const { sanitizeText, sanitizeQuestion, formatPaiseToInr, buildUserPrompt } = require('../lib/ai/prompt_builder');
 const { RuleBasedFallbackProvider } = require('../lib/ai/rule_based_fallback_provider');
 const { AIRouter } = require('../lib/ai/ai_router');
+const { getItemRevenuePaise } = require('../lib/ai_business_copilot');
 
 describe('AI Business Copilot & Analytics Truth Layer Tests', () => {
   // ─── Test 1: Capability Matrix & Rate Limiting ────────────────────────────
@@ -137,6 +138,22 @@ describe('AI Business Copilot & Analytics Truth Layer Tests', () => {
     assert.ok(result.answerMarkdown.includes('18'), 'Must state 18 available');
     assert.ok(result.answerMarkdown.includes('26.4'), 'Must state 26.4 burn rate');
     assert.ok(result.answerMarkdown.includes('Restock Vada Pav promptly'), 'Must include suggested action');
+  });
+
+  it('answers a named stock question even when the item is not low on stock', async () => {
+    const context = {
+      ...mockContext,
+      currentInventory: [{ name: 'Chocolate', category: 'Snacks', availableStock: 42, reservedStock: 3 }],
+    };
+    const answer = await new RuleBasedFallbackProvider().generateBusinessAnswer(context, 'What is the stock of Chocolate?');
+    assert.match(answer.answerMarkdown, /Chocolate.*42 available, 3 reserved/);
+    const prompt = buildUserPrompt(context, 'What is the stock of Chocolate?');
+    assert.match(prompt, /"available": 42/);
+  });
+
+  it('uses the checkout price snapshot to calculate item revenue', () => {
+    assert.equal(getItemRevenuePaise({ unitPricePaise: 1500, quantity: 3 }), 4500);
+    assert.equal(getItemRevenuePaise({ unitPricePaise: 1500, quantity: 3, subtotalPaise: 4000 }), 4000);
   });
 
   it('8. Top Sellers Inquiry: accurately lists dishes by rank and units sold', async () => {

@@ -41,9 +41,13 @@ export class RuleBasedFallbackProvider implements AIProvider {
     }
     // 2. Inventory / Restock / Stockout Inquiries
     else if (q.includes('stock') || q.includes('restock') || q.includes('inventory') || q.includes('deplet') || q.includes('add')) {
+      const namedStock = (context.currentInventory || []).filter(item => item.name && q.includes(item.name.toLowerCase()));
       const urgentAlerts = context.inventoryAlerts.filter(a => a.isStockoutWarning || (a.estimatedHoursRemaining !== null && a.estimatedHoursRemaining < 2.0));
 
-      if (urgentAlerts.length > 0) {
+      if (namedStock.length > 0) {
+        answerMarkdown = `### Current inventory\n\n` + namedStock.map(item =>
+          `* **${item.name}**: ${item.availableStock} available, ${item.reservedStock} reserved.`).join('\n');
+      } else if (urgentAlerts.length > 0) {
         answerMarkdown = `### 📦 Inventory Depletion & Restock Priorities\n\n` +
           `Based on current sales velocity and stock on hand, **${urgentAlerts.length} item(s)** require immediate kitchen attention:\n\n`;
 
@@ -69,7 +73,7 @@ export class RuleBasedFallbackProvider implements AIProvider {
         context.topSellers.slice(0, 5).forEach((item, index) => {
           answerMarkdown += `${index + 1}. **${item.name}** — **${item.unitsSold} units** (${formatPaiseToInr(item.revenuePaise)}, ${item.shareOfUnitsPercent}% of volume)\n`;
         });
-        answerMarkdown += `\n*Total volume:* **${context.topSellers.reduce((acc, it) => acc + it.unitsSold, 0)} items** ordered across ${context.paidOrdersCount} completed orders.`;
+        answerMarkdown += `\n*Volume shown covers the top ${context.topSellers.length} items.*`;
       } else {
         answerMarkdown = `### 🏆 Top Sellers: Insufficient Data\n\n` +
           `No completed orders recorded yet for ${context.periodLabel}. Once orders are confirmed at the counter or online, sales leaders will rank here in real time.`;
@@ -105,7 +109,7 @@ export class RuleBasedFallbackProvider implements AIProvider {
         answerMarkdown += `\n*Recommendation:* Ensure preparation counters and pickup windows are fully staffed ahead of peak rush intervals.`;
       } else {
         answerMarkdown = `### ⏱️ Hourly Demand: Insufficient Volume\n\n` +
-          `No significant hourly clusters detected yet today. Peak intervals typically concentrate around 10:15 AM (Morning Tea) and 12:30 PM (Lunch Rush).`;
+          `No significant hourly clusters were recorded for ${context.periodLabel}.`;
       }
 
       suggestedFollowUps.push('How are we doing today?', 'What stock should I add?');
@@ -163,7 +167,7 @@ export class RuleBasedFallbackProvider implements AIProvider {
           cashSharePercent: cashShare,
         },
         disclaimers: [
-          'Calculated directly from verified Firestore orders and ledger records.',
+          'Sales and refunds reflect orders created during the selected period; current inventory is a live snapshot.',
           context.costDataNotice,
           'Zero PII transmitted: aggregations exclude student names, contact info, and token credentials.',
         ],

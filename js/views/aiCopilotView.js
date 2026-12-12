@@ -46,7 +46,10 @@ function formatMarkdown(rawText) {
 export function renderAiCopilotView(container, { orders = [], menuItems = [] } = {}) {
   // 1. Calculate live attention metrics directly from verified data
   const now = new Date();
-  const hoursElapsed = Math.max(0.5, (now.getHours() - 7) + now.getMinutes() / 60);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
+  const mumbaiMinutes = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hourCycle: 'h23' }).format(now)) * 60 +
+    Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', minute: '2-digit' }).format(now));
+  const hoursElapsed = Math.max(0.5, mumbaiMinutes / 60);
 
   let grossPaise = 0;
   let paidCount = 0;
@@ -54,6 +57,8 @@ export function renderAiCopilotView(container, { orders = [], menuItems = [] } =
   const itemCounts = {};
 
   orders.forEach((o) => {
+    const createdAt = o.createdAt?.toDate ? o.createdAt.toDate() : new Date(o.createdAt);
+    if (Number.isNaN(createdAt.getTime()) || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(createdAt) !== today) return;
     const isPaid = o.paymentStatus === 'paid' || o.paymentStatus === 'captured' || o.paymentStatus === 'settled';
     const amount = Number(o.totalAmountPaise || (o.totalAmount ? Math.round(o.totalAmount * 100) : 0));
 
@@ -80,7 +85,7 @@ export function renderAiCopilotView(container, { orders = [], menuItems = [] } =
 
   menuItems.forEach((item) => {
     const sold = itemCounts[item.id] || itemCounts[item.name] || 0;
-    const stockOnHand = Number(item.stockOnHand || item.stockCount || 0);
+    const stockOnHand = Number(item.stockOnHand ?? item.stockCount ?? 0);
     const reserved = Number(item.reservedStock || 0);
     const available = Math.max(0, stockOnHand - reserved);
     const burnRatePerHour = Number((sold / hoursElapsed).toFixed(1));
@@ -133,13 +138,13 @@ export function renderAiCopilotView(container, { orders = [], menuItems = [] } =
               </h2>
             </div>
             <p style="font-family: var(--font-sans); font-size: 0.9rem; color: var(--ink-secondary); margin: 4px 0 0 0;">
-              Read-Only Business Intelligence Copilot • Evidence-Based • Zero Financial Hallucinations
+              Ask about sales, popular items and current inventory. Check the evidence with each answer.
             </p>
           </div>
 
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <span style="background: #DCFCE7; color: #15803D; border: 1px solid #86EFAC; font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">
-              ● GROUND TRUTH LIVE
+              ● LIVE DATA WHEN AVAILABLE
             </span>
             <span style="background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">
               🔒 ZERO PII
@@ -160,7 +165,7 @@ export function renderAiCopilotView(container, { orders = [], menuItems = [] } =
         <div style="background: #FFF; border: 1.5px solid var(--border-light); border-radius: 16px; padding: 1.2rem 1.4rem; margin-bottom: 1.5rem; box-shadow: 0 2px 8px rgba(0,0,0,0.03);">
           <div style="font-family: var(--font-mono); font-size: 0.8rem; font-weight: 800; color: var(--ink-primary); text-transform: uppercase; margin-bottom: 0.8rem; display: flex; align-items: center; gap: 6px;">
             <span>⚡</span>
-            <span>CURRENT OPERATIONAL ATTENTION BOARD</span>
+            <span>TODAY'S OPERATIONAL SNAPSHOT</span>
           </div>
 
           <div class="copilot-board-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 1rem;">
@@ -174,8 +179,8 @@ export function renderAiCopilotView(container, { orders = [], menuItems = [] } =
               </div>
               <p style="font-family: var(--font-sans); font-size: 0.82rem; color: var(--ink-primary); margin: 0; line-height: 1.4;">
                 ${inventoryRisks.length > 0
-                  ? `<strong>${escapeHtml(inventoryRisks[0].name)}</strong>: ${inventoryRisks[0].available} units remaining (${inventoryRisks[0].burnRate}/hr velocity). Projected stockout in ~${inventoryRisks[0].hoursRemaining !== null ? inventoryRisks[0].hoursRemaining + ' hrs' : 'immediate'}.`
-                  : 'All tracked instant menu items maintain safe stock buffers for current hourly velocity.'}
+                  ? `<strong>${escapeHtml(inventoryRisks[0].name)}</strong>: ${inventoryRisks[0].available} units available (${inventoryRisks[0].burnRate}/hr). ${inventoryRisks[0].hoursRemaining !== null ? `Estimated depletion in ~${inventoryRisks[0].hoursRemaining} hrs.` : 'Stock is low; no estimate available.'}`
+                  : 'No low-stock items detected in the loaded inventory.'}
               </p>
             </div>
 
@@ -348,12 +353,12 @@ export function renderAiCopilotView(container, { orders = [], menuItems = [] } =
             <span style="font-family: var(--font-mono); font-size: 0.75rem; font-weight: 800; color: var(--ink-primary);">DATA SOURCES:</span>
             <span style="font-family: var(--font-mono); font-size: 0.75rem; color: #16A34A; font-weight: 600;">✓ Orders (Verified Live)</span>
             <span style="font-family: var(--font-mono); font-size: 0.75rem; color: #16A34A; font-weight: 600;">✓ Inventory (Real-Time)</span>
-            <span style="font-family: var(--font-mono); font-size: 0.75rem; color: #16A34A; font-weight: 600;">✓ Payments (Reconciled)</span>
+            <span style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-secondary); font-weight: 600;">Payments: order records</span>
             <span style="font-family: var(--font-mono); font-size: 0.75rem; color: #D97706; font-weight: 600;">⚠️ Dish Costs (Not Recorded — Profit/Loss Refused)</span>
           </div>
 
           <div style="font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-secondary);">
-            Authority: Server Firestore Ledger
+            Chat answers: server business snapshot
           </div>
         </div>
 
@@ -551,12 +556,11 @@ export function renderAiCopilotView(container, { orders = [], menuItems = [] } =
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       });
     } catch (err) {
-      console.warn('[AiCopilotView] Cloud Function unavailable, using client-side ground truth engine:', err);
-      const localResult = generateLocalAnswer(question);
+      console.warn('[AiCopilotView] Business snapshot unavailable:', err);
       chatMessages.push({
         role: 'assistant',
-        content: localResult.answerMarkdown,
-        evidence: localResult.evidence,
+        content: 'I could not retrieve the business data. Please check your admin session and connection, then try again.',
+        evidence: null,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       });
     } finally {
