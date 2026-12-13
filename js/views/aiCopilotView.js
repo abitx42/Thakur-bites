@@ -1,5 +1,5 @@
 // Thakur Bites Platform 2.0 — Read-Only AI Business Intelligence Copilot View
-import { functions } from '../firebase.js?v=5';
+import { auth, functions } from '../firebase.js?v=5';
 import { httpsCallable } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-functions.js';
 import { escapeHtml } from './escapeHtml.js';
 
@@ -15,6 +15,7 @@ let chatMessages = [
 let selectedPeriod = 'today';
 let isQueryRunning = false;
 let expandedEvidenceIndices = new Set();
+let chatOwnerUid = null;
 
 /**
  * Lightweight, safe Markdown-to-HTML formatter.
@@ -44,6 +45,13 @@ function formatMarkdown(rawText) {
 }
 
 export function renderAiCopilotView(container, { orders = [], menuItems = [] } = {}) {
+  const currentUid = auth.currentUser?.uid || null;
+  if (currentUid !== chatOwnerUid) {
+    chatMessages = chatMessages.slice(0, 1);
+    expandedEvidenceIndices = new Set();
+    selectedPeriod = 'today';
+    chatOwnerUid = currentUid;
+  }
   // 1. Calculate live attention metrics directly from verified data
   const now = new Date();
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
@@ -147,7 +155,7 @@ export function renderAiCopilotView(container, { orders = [], menuItems = [] } =
               ● LIVE DATA WHEN AVAILABLE
             </span>
             <span style="background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">
-              🔒 ZERO PII
+              🔒 CUSTOMER DETAILS EXCLUDED
             </span>
             <span style="background: #FEF3C7; color: #B45309; border: 1px solid #FDE68A; font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;">
               🛡️ READ-ONLY
@@ -530,6 +538,7 @@ export function renderAiCopilotView(container, { orders = [], menuItems = [] } =
   async function executeUserQuery(question) {
     if (isQueryRunning) return;
     isQueryRunning = true;
+    const requestUid = auth.currentUser?.uid || null;
 
     // Append user question
     chatMessages.push({
@@ -548,6 +557,8 @@ export function renderAiCopilotView(container, { orders = [], menuItems = [] } =
         period: selectedPeriod,
       });
 
+      if ((auth.currentUser?.uid || null) !== requestUid) return;
+
       const data = response.data;
       chatMessages.push({
         role: 'assistant',
@@ -557,6 +568,7 @@ export function renderAiCopilotView(container, { orders = [], menuItems = [] } =
       });
     } catch (err) {
       console.warn('[AiCopilotView] Business snapshot unavailable:', err);
+      if ((auth.currentUser?.uid || null) !== requestUid) return;
       chatMessages.push({
         role: 'assistant',
         content: 'I could not retrieve the business data. Please check your admin session and connection, then try again.',

@@ -19,7 +19,7 @@ const { DEFAULT_ENDPOINT_LIMITS } = require('../lib/rate_limiter');
 const { sanitizeText, sanitizeQuestion, formatPaiseToInr, buildUserPrompt } = require('../lib/ai/prompt_builder');
 const { RuleBasedFallbackProvider } = require('../lib/ai/rule_based_fallback_provider');
 const { AIRouter } = require('../lib/ai/ai_router');
-const { getItemRevenuePaise } = require('../lib/ai_business_copilot');
+const { getItemRevenuePaise, validateAnalyticsPeriod } = require('../lib/ai_business_copilot');
 
 describe('AI Business Copilot & Analytics Truth Layer Tests', () => {
   // ─── Test 1: Capability Matrix & Rate Limiting ────────────────────────────
@@ -149,11 +149,38 @@ describe('AI Business Copilot & Analytics Truth Layer Tests', () => {
     assert.match(answer.answerMarkdown, /Chocolate.*42 available, 3 reserved/);
     const prompt = buildUserPrompt(context, 'What is the stock of Chocolate?');
     assert.match(prompt, /"available": 42/);
+    const allStock = await new RuleBasedFallbackProvider().generateBusinessAnswer(context, 'Show all live stock');
+    assert.match(allStock.answerMarkdown, /Chocolate.*42 available, 3 reserved/);
   });
 
   it('uses the checkout price snapshot to calculate item revenue', () => {
     assert.equal(getItemRevenuePaise({ unitPricePaise: 1500, quantity: 3 }), 4500);
     assert.equal(getItemRevenuePaise({ unitPricePaise: 1500, quantity: 3, subtotalPaise: 4000 }), 4000);
+  });
+
+  it('rejects invalid analytics periods instead of silently using today', () => {
+    assert.equal(validateAnalyticsPeriod(undefined), 'today');
+    assert.equal(validateAnalyticsPeriod('last_7_days'), 'last_7_days');
+    assert.throws(() => validateAnalyticsPeriod('last_year'), /valid analytics period/);
+    assert.throws(() => validateAnalyticsPeriod({}), /valid analytics period/);
+  });
+
+  it('admits when a question is outside the rule-based assistant capabilities', async () => {
+    const answer = await new RuleBasedFallbackProvider().generateBusinessAnswer(mockContext, 'What is the weather?');
+    assert.match(answer.answerMarkdown, /Please try one of those questions/);
+  });
+
+  it('uses the explicitly selected rule-based provider even if a remote key exists', () => {
+    const oldProvider = process.env.AI_PROVIDER;
+    const oldKey = process.env.GEMINI_API_KEY;
+    try {
+      process.env.AI_PROVIDER = 'rule_based';
+      process.env.GEMINI_API_KEY = 'test-key';
+      assert.equal(new AIRouter().getPrimaryProvider().providerName, 'rule_based_engine');
+    } finally {
+      if (oldProvider === undefined) delete process.env.AI_PROVIDER; else process.env.AI_PROVIDER = oldProvider;
+      if (oldKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = oldKey;
+    }
   });
 
   it('8. Top Sellers Inquiry: accurately lists dishes by rank and units sold', async () => {

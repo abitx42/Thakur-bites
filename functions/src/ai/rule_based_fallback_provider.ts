@@ -47,12 +47,15 @@ export class RuleBasedFallbackProvider implements AIProvider {
       if (namedStock.length > 0) {
         answerMarkdown = `### Current inventory\n\n` + namedStock.map(item =>
           `* **${item.name}**: ${item.availableStock} available, ${item.reservedStock} reserved.`).join('\n');
+      } else if (/\b(current|live|all)\b/.test(q) && (context.currentInventory || []).length > 0) {
+        answerMarkdown = `### Current inventory\n\n` + context.currentInventory!.map(item =>
+          `* **${item.name}**: ${item.availableStock} available, ${item.reservedStock} reserved.`).join('\n');
       } else if (urgentAlerts.length > 0) {
         answerMarkdown = `### 📦 Inventory Depletion & Restock Priorities\n\n` +
           `Based on current sales velocity and stock on hand, **${urgentAlerts.length} item(s)** require immediate kitchen attention:\n\n`;
 
         urgentAlerts.forEach(item => {
-          const hours = item.estimatedHoursRemaining !== null ? `~${item.estimatedHoursRemaining} hrs` : 'Depleted/Imminent';
+          const hours = item.estimatedHoursRemaining !== null ? `~${item.estimatedHoursRemaining} hrs` : 'Not enough sales data to estimate';
           answerMarkdown += `* 🔴 **${item.name}** (${item.category})\n` +
             `  * Available stock: **${item.availableStock}** units (Reserved: ${item.reservedStock})\n` +
             `  * Burn rate: **${item.burnRatePerHour}** units/hour\n` +
@@ -102,7 +105,7 @@ export class RuleBasedFallbackProvider implements AIProvider {
       const topHours = [...context.hourlyDemand].sort((a, b) => b.orderCount - a.orderCount).slice(0, 3);
       if (topHours.length > 0 && topHours[0].orderCount > 0) {
         answerMarkdown = `### ⏱️ Peak Operational Hours (${context.periodLabel})\n\n` +
-          `The busiest ordering intervals recorded today were:\n\n`;
+          `The busiest ordering intervals in ${context.periodLabel} were:\n\n`;
         topHours.forEach((h, idx) => {
           answerMarkdown += `${idx + 1}. **${h.hourFormatted}** — **${h.orderCount} orders** (${formatPaiseToInr(h.revenuePaise)})\n`;
         });
@@ -115,7 +118,7 @@ export class RuleBasedFallbackProvider implements AIProvider {
       suggestedFollowUps.push('How are we doing today?', 'What stock should I add?');
     }
     // 6. Default: Overall Executive Business Summary
-    else {
+    else if (/\b(sales|revenue|summary|overview|doing|performance)\b/.test(q)) {
       answerMarkdown = `### 📊 Business Summary (${context.periodLabel})\n\n` +
         `* **Gross Revenue:** **${formatPaiseToInr(context.grossRevenuePaise)}**\n` +
         `* **Net Revenue:** **${formatPaiseToInr(context.netRevenuePaise)}**\n` +
@@ -149,6 +152,9 @@ export class RuleBasedFallbackProvider implements AIProvider {
         'Which dishes are selling most?',
         'What were our busiest hours?'
       );
+    } else {
+      answerMarkdown = `I can help with sales summaries, popular or slow-selling items, inventory and busy hours for ${context.periodLabel}. Please try one of those questions.`;
+      suggestedFollowUps.push('How are sales doing?', 'Which dishes are selling most?', 'What stock should I add?');
     }
 
     const duration = Date.now() - startMs;

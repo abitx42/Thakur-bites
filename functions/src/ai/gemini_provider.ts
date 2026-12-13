@@ -69,7 +69,7 @@ export class GeminiProvider implements AIProvider {
         disclaimers: [
           `Synthesized by ${this.modelName} from verified Firestore orders & inventory.`,
           context.costDataNotice,
-          'Zero PII transmitted: aggregations exclude student names, contact info, and token credentials.',
+          'The business snapshot excludes customer identity fields. Your question is sent to the AI provider.',
         ],
         providerUsed: this.providerName,
         executionLatencyMs,

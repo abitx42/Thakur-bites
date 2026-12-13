@@ -33,6 +33,15 @@ if (!admin.apps.length) {
   admin.initializeApp();
 }
 const db = admin.firestore();
+const VALID_PERIODS = new Set<AnalyticsPeriod>(['today', 'yesterday', 'last_7_days', 'last_30_days']);
+
+export function validateAnalyticsPeriod(value: unknown): AnalyticsPeriod {
+  if (value === undefined) return 'today';
+  if (typeof value !== 'string' || !VALID_PERIODS.has(value as AnalyticsPeriod)) {
+    throw new HttpsError('invalid-argument', 'Choose a valid analytics period.');
+  }
+  return value as AnalyticsPeriod;
+}
 
 export function getItemRevenuePaise(item: { subtotalPaise?: number; unitPricePaise?: number; pricePaise?: number; unitPrice?: number; price?: number; quantity?: number }): number {
   const quantity = Number(item.quantity ?? 1);
@@ -175,6 +184,7 @@ export async function buildSafeBusinessSnapshot(period: AnalyticsPeriod = 'today
 
   menuSnap.forEach((doc) => {
     const item = doc.data();
+    if (item.isArchived === true) return;
     const itemId = doc.id;
     const sold = itemSalesAgg[itemId]?.unitsSold || itemSalesAgg[item.name]?.unitsSold || 0;
     const stockOnHand = Number(item.stockOnHand ?? item.stockCount ?? 0);
@@ -317,7 +327,7 @@ export const getAiBusinessSnapshot = onCall<{ period?: AnalyticsPeriod }>(async 
 
   await enforceRateLimit(request.auth.uid, 'ai_business_snapshot');
 
-  const period = request.data?.period || 'today';
+  const period = validateAnalyticsPeriod(request.data?.period);
   return await buildSafeBusinessSnapshot(period);
 });
 
@@ -343,7 +353,10 @@ export const aiBusinessChat = onCall<{ question: string; period?: AnalyticsPerio
 
   await enforceRateLimit(request.auth.uid, 'ai_business_chat');
 
-  const rawQuestion = (request.data?.question || '').trim();
+  if (typeof request.data?.question !== 'string') {
+    throw new HttpsError('invalid-argument', 'Question must be text.');
+  }
+  const rawQuestion = request.data.question.trim();
   if (!rawQuestion) {
     throw new HttpsError('invalid-argument', 'Question cannot be empty.');
   }
@@ -352,7 +365,7 @@ export const aiBusinessChat = onCall<{ question: string; period?: AnalyticsPerio
   }
 
   const sanitizedQ = sanitizeQuestion(rawQuestion);
-  const period = request.data?.period || 'today';
+  const period = validateAnalyticsPeriod(request.data?.period);
 
   // 1. Build authoritatively verified, zero-PII facts
   const context = await buildSafeBusinessSnapshot(period);

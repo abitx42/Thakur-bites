@@ -27,6 +27,9 @@ export class AIRouter {
    * Resolves the primary provider based on preference and active configuration.
    */
   getPrimaryProvider(): AIProvider {
+    if (this.preferredProviderName === 'rule_based') {
+      return this.fallback;
+    }
     if (this.preferredProviderName === 'openrouter' && this.openRouter.isConfigured()) {
       return this.openRouter;
     }
@@ -44,6 +47,9 @@ export class AIRouter {
    */
   async generateAnswer(context: BusinessContext, question: string): Promise<AIAnswer> {
     const primary = this.getPrimaryProvider();
+    if (this.preferredProviderName === 'rule_based') {
+      return this.fallback.generateBusinessAnswer(context, question);
+    }
 
     // 1. Attempt Primary Provider
     if (primary.isConfigured() && primary !== this.fallback) {
